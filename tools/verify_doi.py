@@ -216,6 +216,15 @@ def check_source(path: Path, cache: dict, dupes: dict, offline_hint: dict) -> li
 
     if title and cr_title:
         sim = title_similarity(title, cr_title)
+        # An older cache entry may hold the Crossref title without its
+        # subtitle: compare the main titles too before crying wolf.
+        if sim < MIN_TITLE_MATCH:
+            sim = max(sim, title_similarity(title.split(":")[0], cr_title.split(":")[0]))
+        # Crossref sometimes glues a footnote onto the title ("...rehabilitation11No
+        # commercial party..."): the page title being a prefix of it is a match.
+        a, b = norm_title(title), norm_title(cr_title)
+        if sim < MIN_TITLE_MATCH and len(a) >= 20 and (b.startswith(a) or a.startswith(b)):
+            sim = 1.0
         if sim < MIN_TITLE_MATCH:
             add("doi_title_mismatch", "high",
                 f"this DOI is a different paper (similarity {sim:.2f}): "
@@ -223,7 +232,11 @@ def check_source(path: Path, cache: dict, dupes: dict, offline_hint: dict) -> li
                 crossref_title=cr_title)
 
     if family and cr_family:
-        if norm_title(family) != norm_title(cr_family):
+        # A compound surname ("van der Vliet", "Le Belle") is stored whole by
+        # Crossref while the page's "Given Family" form only yields its last
+        # word: accept when either family ends with the other.
+        f, c = norm_title(family), norm_title(cr_family)
+        if f != c and not (f.endswith(c) or c.endswith(f)):
             add("doi_author_mismatch", "medium",
                 f"first author {family!r} vs Crossref {cr_family!r}")
 

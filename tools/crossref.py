@@ -222,6 +222,11 @@ def crossref_metadata(doi, cache=None):
         return None
 
     title = (m.get("title") or [""])[0]
+    # Crossref files the subtitle apart; a page copies the printed
+    # "Title: subtitle", so join them back before anyone compares.
+    subtitle = (m.get("subtitle") or [""])[0]
+    if subtitle and subtitle.lower() not in title.lower():
+        title = f"{title.rstrip(' :')}: {subtitle}"
     authors = m.get("author") or []
     first_author = ""
     if authors:

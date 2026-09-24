@@ -47,6 +47,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import os
 import shutil
 import sys
@@ -299,7 +300,16 @@ def apply(step: dict) -> str:
     old_pointer = str((fm or {}).get("source_pdf") or "")
     if old_pointer:
         text = text.replace(old_pointer, str(dst), 1)
-        page.write_text(text, encoding="utf-8")
+    else:
+        # The field was empty or absent: write it rather than leave the
+        # page without a pointer to the master it was just filed under.
+        head, sep, rest = text.partition("\n---\n")
+        if re.search(r"^source_pdf:\s*$", head, re.M):
+            head = re.sub(r"^source_pdf:\s*$", f"source_pdf: {dst}", head, count=1, flags=re.M)
+        else:
+            head = head + f"\nsource_pdf: {dst}"
+        text = head + sep + rest
+    page.write_text(text, encoding="utf-8")
 
     JOURNAL.parent.mkdir(parents=True, exist_ok=True)
     with JOURNAL.open("a", encoding="utf-8") as fh:
