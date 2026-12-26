@@ -109,7 +109,7 @@ Thirteen specialists in `.claude/agents/`. Delegate via `Agent` with
 - `ingester` - ingest one source, all 16 steps (entity pages OFF by default).
 - `source-extender` - deepen an already-ingested shallow source.
 - `source-illustrator` - populate `## Figures` on one source page
-  from images already extracted by `pdf2md_marker.py`.
+  from images already extracted by `pdf2md_ocr.py`.
 - `concept-builder` - extend one concept page to chapter depth.
 - `concept-illustrator` - insert relevant figures into one concept
   page, sourced from its cited sources' `## Figures` sections.

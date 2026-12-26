@@ -76,6 +76,16 @@ replicates a prior study. `tools/replication_tracker.py` walks
 
 Run periodically; complements `/wiki-lint`.
 
+## Figure bank and OCR watch
+
+- `tools/build_figure_index.py <raw dir> --vault <vault>` writes
+  `figures.json` next to the sources and `wiki/<vault>/figures-index.md`.
+  Captions come from `<slug>_images/captions.json` when the source was
+  converted with `pdf2md_ocr.py`, else from the markdown.
+- `tools/watch_ocr.py` reports OCR models newer or better than those in
+  `tools/data/ocr_models.json`. Run weekly by the `SessionStart` hook
+  (`--hook`); it never installs or switches anything.
+
 ## Audit trail (git as history)
 
 The wiki is a git repo - `git log` and `git blame` already provide a

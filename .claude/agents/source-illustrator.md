@@ -1,6 +1,6 @@
 ---
 name: source-illustrator
-description: Specialized agent for adding a `## Figures` section to ONE wiki source page from images already extracted by the pdf2md pipeline. Use this at the end of an ingest (after the source page is written and `tools/audit_raw.py --source <slug> --apply` ran), or on demand to back-fill figures on a previously-ingested source. The agent reads `raw/<vault>/papers/<slug>_images/*` and the converted `raw/<vault>/papers/<slug>.md`, pairs each image with its caption (the `Figure N.` line nearby in the converted MD), and writes a `## Figures` section on the source page with markdown image links + verbatim caption + page reference. Does NOT extract images from the PDF directly - assumes `pdf2md_marker.py` already did that.
+description: Specialized agent for adding a `## Figures` section to ONE wiki source page from images already extracted by the pdf2md pipeline. Use this at the end of an ingest (after the source page is written and `tools/audit_raw.py --source <slug> --apply` ran), or on demand to back-fill figures on a previously-ingested source. The agent reads `raw/<vault>/papers/<slug>_images/*` and the converted `raw/<vault>/papers/<slug>.md`, pairs each image with its caption (the `Figure N.` line nearby in the converted MD), and writes a `## Figures` section on the source page with markdown image links + verbatim caption + page reference. Does NOT extract images from the PDF directly - assumes `pdf2md_ocr.py` already did that.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 ---
@@ -43,6 +43,12 @@ List `raw/<vault>/papers/<slug>_images/`. Typical files: `_page_3_Figure_1.jpeg`
 Group by page number - figures often come in pairs (panel + legend).
 
 ## Step 3 - Pair each image with its caption
+
+If `<slug>_images/captions.json` exists (written by `pdf2md_ocr.py`), the
+pairing is already done from the page geometry: use its `file`, `caption`,
+`page`, `section` fields as is and skip the search below. An entry with
+`shared_caption: true` is an inferred panel of the same figure: check it by
+viewing the image.
 
 Read `raw/<vault>/papers/<slug>.md`. Marker inserts images as
 `![](_page_3_Figure_1.jpeg)` and the caption usually follows on the next

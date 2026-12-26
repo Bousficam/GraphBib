@@ -1,5 +1,5 @@
 ---
-description: Run the PDF → Markdown conversion pipeline (marker → fallback → enrich → curate)
+description: Run the PDF → Markdown conversion pipeline (local OCR → figure bank → enrich → curate)
 argument-hint: "<SRC> [DST]"
 ---
 
@@ -12,17 +12,17 @@ Arguments: $ARGUMENTS
 
 Follow the **Conversion Workflow** defined in CLAUDE.md exactly. The four phases:
 
-1. **Phase 1 - Marker conversion**
+1. **Phase 1 - Local OCR** (PaddleOCR-VL by default)
    ```
-   python pdf2md/pdf2md_marker.py "<SRC>" "<DST>"
+   python pdf2md/pdf2md_ocr.py "<SRC>" "<DST>"
    ```
-   When done, read `<DST>/marker_report.json` and show its `summary` field (ok / suspicious / errors / skipped). If marker hasn't been installed, instruct the user to run `pip install marker-pdf`.
+   Add `--engine mineru` only if the user asks for MinerU. Announce the duration (about 15 s per page on an integrated GPU) and run it in the background. When done, read each `<DST>/<slug>_images/report.json` and show `word_recall`, `pages_missing` and `to_check`. If a dependency is missing, the script's docstring lists the setup.
 
-2. **Phase 2 - Fallback for failures**
+2. **Phase 2 - Figure bank**
    ```
-   python pdf2md/pdf2md_fallback.py "<SRC>" "<DST>"
+   python tools/build_figure_index.py "<DST>" --vault <vault>
    ```
-   Reads the marker report and reprocesses errors + suspicious entries with pymupdf4llm. Show the summary from `<DST>/fallback_report.json`. If pymupdf4llm isn't installed, instruct the user to run `pip install pymupdf4llm`.
+   Show the number of images and how many have a caption.
 
 3. **Phase 3 - Enrich frontmatter (Crossref metadata + raw cites:)**
    ```
@@ -41,7 +41,7 @@ Follow the **Conversion Workflow** defined in CLAUDE.md exactly. The four phases
    Show the per-file progress as it runs and the final summary (valid / curated / unresolved).
 
 After all four phases, print a concise recap:
-- Number of PDFs converted (marker + fallback)
+- Number of PDFs converted, engine used, pages to check
 - Number of files with bibliographic metadata (Crossref hits)
 - Number of files with `cites:` populated and total citation count
 - Suggested next step: "Ready to ingest? Try `ingest <DST>/<file>.md`"

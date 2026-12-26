@@ -10,26 +10,42 @@ it produces the input that the Ingest Workflow consumes.
 
 ## Phases (PDFs)
 
-1. **Marker conversion - the default converter**
-   (`pdf2md/pdf2md_marker.py SRC DST`) - local and free, mirrored
-   arborescence, idempotent, extracts figures into `<slug>_images/`
-   (needed by `source-illustrator`). Writes `marker_report.json`.
+1. **Local OCR - the default converter** (`pdf2md/pdf2md_ocr.py SRC DST`,
+   or `DST --book SLUG FILE.pdf` for one file) - local and free,
+   resumable page by page. Setup is in the script's docstring.
 
-   *What it costs:* on a laptop CPU, marker runs roughly 40 min per
-   paper (measured: 5 h 26 for two 17-page articles). Announce the
-   estimate before starting and launch any batch **in the background**.
-   It is faithful on formulas but shreds tables whose headers are set
-   vertically.
+   | Engine | When | Speed on an Intel Arc 140T |
+   |---|---|---|
+   | `--engine paddle` (**default**, PaddleOCR-VL-1.8) | always, unless the user asks otherwise | about 15 s per page |
+   | `--engine mineru` (MinerU 4) | on request; reads the PDF text layer | about 3 s per page |
 
-2. **Fallback** (`pdf2md/pdf2md_fallback.py SRC DST`) - pymupdf4llm, on
-   the entries marker errored on or flagged suspicious. Writes
-   `fallback_report.json`.
+   *Why paddle is the default:* on 14 pages of a French EMG textbook
+   (tables of norms, traces, photo plates) it had the best word recall and
+   precision of the two. Fidelity comes before speed. Announce the
+   duration and run books **in the background**.
+
+   Both engines write `<slug>_images/` with:
+   - the figures, cropped from the PDF and named after their number;
+   - `captions.json`: caption, page, section, read from the PDF text layer;
+   - `report.json`: the fidelity control. **Read it after every
+     conversion** and surface `word_recall`, `pages_missing` and `to_check`
+     (pages whose words or numbers differ from the PDF text layer). A scan
+     has no text layer, so nothing can be checked there: say so.
+
+   Then build the figure bank:
+   `python tools/build_figure_index.py DST --vault <vault>`.
+
+2. **Marker** (`pdf2md/pdf2md_marker.py SRC DST`) - alternative, on
+   request. About 40 min per paper on a laptop CPU (measured: 5 h 26 for
+   two 17-page articles). Faithful on formulas, shreds tables whose headers
+   are set vertically. Its failures go to `pdf2md/pdf2md_fallback.py SRC
+   DST` (pymupdf4llm), which reads `marker_report.json`.
 
 3. **Mistral OCR - disabled by default, explicit request only**
    (`pdf2md/pdf2md_mistral.py SRC DST [--files a.pdf b.pdf]`) - hosted
    Document AI: it uploads the PDFs to a third party. **Never run it
-   automatically**, not as a default, not as a fallback when marker
-   fails or is slow, and not because `MISTRAL_API_KEY` is set. Run it
+   automatically**, not as a default, not as a fallback when local
+   OCR fails or is slow, and not because `MISTRAL_API_KEY` is set. Run it
    only when the user asks for Mistral by name in the current session.
    Writes `mistral_report.json`.
 
@@ -96,18 +112,15 @@ DOI-bearing references.
 ## Agent procedure
 
 1. Confirm SRC exists. **Sniff content**:
-   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1, 2, 4, 5.
+   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1, 4, 5.
    - EPUBs present → default DST `raw/<vault>/books/`, run Phase E + Phases
      4-5 on the produced markdown.
    - Both → ask which to process (or run both in sequence with
      distinct DSTs).
-2. Run Phase 1 (marker) for PDFs, in the background for a batch, after
-   announcing the ~40 min per paper CPU cost. Surface
-   `marker_report.json`. Say in the recap which backend was used and
-   what its known failure mode is, so the user can judge the ingest
-   that follows.
-3. Run Phase 2 (pymupdf4llm) on what marker failed on. **Do not run
-   Phase 3 (Mistral)** unless the user explicitly asked for it.
+2. Run Phase 1 for PDFs, in the background for a batch, after announcing
+   the duration. Surface each `report.json`. Say in the recap which engine
+   was used and which pages are to check against the PDF.
+3. Phase 2 (marker) and Phase 3 (Mistral) run only if the user asks.
 4. Run Phase 4 (enrich) - surface each report.
 5. For Phase E (EPUBs), check pandoc availability first
    (`which pandoc`). If absent, suggest install (`apt install pandoc`
@@ -123,3 +136,11 @@ DOI-bearing references.
 If any phase errors, stop and show the error before going further. The
 pipeline is idempotent - the user can re-run the same command and only
 the unfinished work will be redone.
+
+## Watching for better OCR models
+
+`python tools/watch_ocr.py` compares the engines in use
+(`tools/data/ocr_models.json`) with the OmniDocBench leaderboard, Hugging
+Face and PyPI. The `SessionStart` hook runs it at most once a week and speaks
+only when something new appeared. It never switches engine: test a candidate
+on real pages first, then update `pdf2md_ocr.py` and `ocr_models.json`.

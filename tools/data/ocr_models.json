@@ -1,0 +1,10 @@
+{
+  "_comment": "Read by tools/watch_ocr.py. 'in_use' is what pdf2md/pdf2md_ocr.py runs; update it after an upgrade.",
+  "in_use": {"leaderboard": "PaddleOCR-VL-1.8", "pypi": {"paddleocr": "3.8.0", "mineru": "4.5.4"}},
+  "families": [
+    {"author": "PaddlePaddle", "search": "PaddleOCR-VL", "newest_known": "2026-12-03"},
+    {"author": "opendatalab", "search": "MinerU", "newest_known": "2026-12-17"},
+    {"author": "lightonai", "search": "LightOnOCR", "newest_known": "2026-10-08"},
+    {"author": "zai-org", "search": "GLM-OCR", "newest_known": "2026-01-30"}
+  ]
+}

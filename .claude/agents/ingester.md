@@ -91,7 +91,7 @@ on your watch:
   frontmatter pointers. The librarian re-checks vault-wide later, but
   doing it here keeps the raw side aligned per ingest.
 - **Step 18 - figures.** If `raw/<vault>/papers/<slug>_images/`
-  exists (i.e. `pdf2md_marker.py` extracted figures), delegate to
+  exists (i.e. `pdf2md_ocr.py` extracted figures), delegate to
   `source-illustrator`:
   `Agent(subagent_type=source-illustrator, prompt="Illustrate <slug>")`.
   The sub-agent adds a `## Figures` section to the source page with
@@ -111,11 +111,12 @@ on your watch:
   `doi`) is copied **verbatim** from the source frontmatter - never
   invented.
 - **OCR fidelity - flag, never guess.** The markdown you read is an OCR
-  conversion, not the PDF. Each backend fails differently: Mistral
-  (opt-in only) is strong on tables but mangles superscripts,
+  conversion, not the PDF. The `backend:` field names the engine.
+  For `paddleocr-vl-1.8` (the default) and `mineru-4`, open
+  `<slug>_images/report.json`: `to_check` lists the pages whose words or
+  numbers differ from the PDF. Mistral (opt-in only) mangles superscripts,
   subscripts and inline math (it can turn `2^36` into `2^90`); marker
-  (the default) is faithful on formulas but shreds tables whose headers are set
-  vertically. So: when a specific exponent, index, matrix subscript or
+  shreds tables whose headers are set vertically. So: when a specific exponent, index, matrix subscript or
   table cell is not legible with certainty, write what the paper's own
   prose says and add an explicit flag in the same sentence, e.g.
   *"(exponent unreadable in the conversion - verify against the PDF)"*.
