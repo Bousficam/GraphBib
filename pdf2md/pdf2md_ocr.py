@@ -370,7 +370,9 @@ def split_merged(page, blocks, caps):
 
 def toc_sections(doc):
     """pdf page -> "Chapter > Section" from the PDF outline."""
-    toc, path, out, k = doc.get_toc(), [], {}, 0
+    # some outlines only list the files the PDF was assembled from
+    toc = [e for e in doc.get_toc() if not re.search(r"\.(pdf|indd|docx?)$", e[1].strip(), re.I)]
+    path, out, k = [], {}, 0
     toc.sort(key=lambda e: e[2])
     for p in range(1, len(doc) + 1):
         while k < len(toc) and toc[k][2] <= p:
@@ -404,6 +406,7 @@ def assemble(pdf, dst, slug, meta, dpi, engine):
     out, records, orphans, check, missing = [], [], [], [], []
     heading, seen, tot, hit = "", {}, 0, 0
     sections = toc_sections(doc)
+    has_toc = any(sections.values())
     for pno in range(1, len(doc) + 1):
         f = cache / f"{pno:04d}.json"
         if not f.exists():
@@ -416,6 +419,9 @@ def assemble(pdf, dst, slug, meta, dpi, engine):
             x0, y0, x1, y1 = b["bbox"]
             b["bbox"] = [x0 / W, y0 / H, x1 / W, y1 / H]
         label = next((b["content"].strip() for b in blocks if b["type"] == "number"), "")
+        if not has_toc:  # running head and foot name the part and the chapter
+            run = [clean(b["content"]) for b in blocks if b["type"] in ("header", "footer")]
+            sections[pno] = " > ".join(dict.fromkeys(t for t in run if len(t) > 3))
         out.append(f"<!-- pdf-page: {pno}" + (f" | page: {label}" if label else "") + " -->")
         caps = text_captions(page)
         blocks = split_merged(page, blocks, caps)
