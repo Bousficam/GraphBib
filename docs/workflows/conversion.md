@@ -10,40 +10,32 @@ it produces the input that the Ingest Workflow consumes.
 
 ## Phases (PDFs)
 
-1. **Mistral OCR - the default converter**
-   (`pdf2md/pdf2md_mistral.py SRC DST [--files a.pdf b.pdf]`) - Mistral
-   Document AI. Needs `MISTRAL_API_KEY` (free experimental at
-   `console.mistral.ai`; script prompts if missing). Writes
-   `mistral_report.json`. **Run this first** unless the user asks
-   otherwise.
+1. **Marker conversion - the default converter**
+   (`pdf2md/pdf2md_marker.py SRC DST`) - local and free, mirrored
+   arborescence, idempotent, extracts figures into `<slug>_images/`
+   (needed by `source-illustrator`). Writes `marker_report.json`.
 
-   *Why it is the default:* on a laptop CPU, marker runs roughly 40 min
-   per paper (measured: 5 h 26 for two 17-page articles), Mistral about
-   5 s. For a batch of any size, marker-first means the user waits
-   hours before ingestion can even start.
+   *What it costs:* on a laptop CPU, marker runs roughly 40 min per
+   paper (measured: 5 h 26 for two 17-page articles). Announce the
+   estimate before starting and launch any batch **in the background**.
+   It is faithful on formulas but shreds tables whose headers are set
+   vertically.
 
-   *What it costs:* Mistral is the better of the two on tables (it
-   recovers tables with vertically-set headers that marker shreds
-   character by character) and the worse on math - it corrupts
-   superscripts and subscripts (observed: `2^36` rendered `2^90`,
-   `(3!)^5` rendered `(3)^15`). Marker is the reverse.
+2. **Fallback** (`pdf2md/pdf2md_fallback.py SRC DST`) - pymupdf4llm, on
+   the entries marker errored on or flagged suspicious. Writes
+   `fallback_report.json`.
 
-2. **Marker conversion - opt-in, high-fidelity math pass**
-   (`pdf2md/pdf2md_marker.py SRC DST`) - mirrored arborescence,
-   idempotent, and the only backend that extracts figures into
-   `<slug>_images/`. Writes `marker_report.json`. Run it when:
-   - the source is math-heavy and exact exponents/matrix notation matter;
-   - the ingest flagged unreadable formulas (see below);
-   - figures are wanted on the source page (`source-illustrator` needs
-     `<slug>_images/`).
+3. **Mistral OCR - disabled by default, explicit request only**
+   (`pdf2md/pdf2md_mistral.py SRC DST [--files a.pdf b.pdf]`) - hosted
+   Document AI: it uploads the PDFs to a third party. **Never run it
+   automatically**, not as a default, not as a fallback when marker
+   fails or is slow, and not because `MISTRAL_API_KEY` is set. Run it
+   only when the user asks for Mistral by name in the current session.
+   Writes `mistral_report.json`.
 
-   Because it is slow, launch it **in the background** (overnight for a
-   batch) against a scratch DST, then reconcile: keep whichever
-   conversion is better per artefact, or re-run `source-extender` on the
-   affected source pages once the faithful math is available.
-
-3. **Fallback** (`pdf2md/pdf2md_fallback.py SRC DST`) - last resort,
-   pymupdf4llm. Writes `fallback_report.json`.
+   *For reference:* about 5 s per paper. Better than marker on tables,
+   worse on math - it corrupts superscripts and subscripts (observed:
+   `2^36` rendered `2^90`, `(3!)^5` rendered `(3)^15`).
 
 **Tell the ingester what it is reading.** Whichever backend produced the
 markdown, the ingest MUST flag rather than guess: any exponent, index or
@@ -104,22 +96,19 @@ DOI-bearing references.
 ## Agent procedure
 
 1. Confirm SRC exists. **Sniff content**:
-   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1-5.
+   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1, 2, 4, 5.
    - EPUBs present → default DST `raw/<vault>/books/`, run Phase E + Phases
      4-5 on the produced markdown.
    - Both → ask which to process (or run both in sequence with
      distinct DSTs).
-2. Run Phase 1 (Mistral) for PDFs, surface `mistral_report.json`. Say
-   in the recap which backend was used and what its known failure mode
-   is, so the user can judge the ingest that follows.
-3. Phase 2 (marker) is **opt-in**. Offer it, do not assume it:
-   *"Mistral converted N PDFs in Ms. Marker is the faithful backend for
-   formulas and the only one that extracts figures, but costs about
-   40 min per paper - launch it in the background on these N?"*. If the
-   corpus is math-heavy or figures are wanted, recommend yes and run it
-   detached rather than blocking the session.
-4. Run Phase 3 (pymupdf4llm) only for PDFs both backends failed on, then
-   Phase 4 (enrich) - surface each report.
+2. Run Phase 1 (marker) for PDFs, in the background for a batch, after
+   announcing the ~40 min per paper CPU cost. Surface
+   `marker_report.json`. Say in the recap which backend was used and
+   what its known failure mode is, so the user can judge the ingest
+   that follows.
+3. Run Phase 2 (pymupdf4llm) on what marker failed on. **Do not run
+   Phase 3 (Mistral)** unless the user explicitly asked for it.
+4. Run Phase 4 (enrich) - surface each report.
 5. For Phase E (EPUBs), check pandoc availability first
    (`which pandoc`). If absent, suggest install (`apt install pandoc`
    / `brew install pandoc`) or fall back to `--engine markitdown`.

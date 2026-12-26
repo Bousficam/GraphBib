@@ -278,7 +278,7 @@ Each step is idempotent and can be re-run safely.
 PDF library                                         EPUB library (academic books)
    │                                                   │
    ▼  pdf2md/pdf2md_marker.py     (free, primary)      ▼  pdf2md/epub2md.py
-   │  pdf2md/pdf2md_mistral.py    (Document AI, paid)  │     ← pandoc (primary) or markitdown (fallback)
+   │  pdf2md/pdf2md_mistral.py    (paid, on request)   │     ← pandoc (primary) or markitdown (fallback)
    │  pdf2md/pdf2md_fallback.py   (free, last resort)  │     ← OPF metadata → title, authors, editors,
    │                                                   │       ISBN, publisher, year, language
    │                                                   │
@@ -326,6 +326,9 @@ Useful when Marker / Surya hits known MPS bugs on certain PDFs. The
 backend used for each `.md` is recorded in its frontmatter.
 
 #### Optional - Document AI tier for hard PDFs
+
+**Disabled by default**: the agent never runs this tier on its own, only
+when you ask for it by name (it uploads PDFs to a third party).
 
 For scanned papers, complex tables, equations, or two-column layouts
 that defeat both Marker and pymupdf4llm, the pipeline supports a

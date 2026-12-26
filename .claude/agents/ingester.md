@@ -112,9 +112,9 @@ on your watch:
   invented.
 - **OCR fidelity - flag, never guess.** The markdown you read is an OCR
   conversion, not the PDF. Each backend fails differently: Mistral
-  (the default) is strong on tables but mangles superscripts,
+  (opt-in only) is strong on tables but mangles superscripts,
   subscripts and inline math (it can turn `2^36` into `2^90`); marker
-  is faithful on formulas but shreds tables whose headers are set
+  (the default) is faithful on formulas but shreds tables whose headers are set
   vertically. So: when a specific exponent, index, matrix subscript or
   table cell is not legible with certainty, write what the paper's own
   prose says and add an explicit flag in the same sentence, e.g.

@@ -60,8 +60,8 @@ python pdf2md/enrich_frontmatter.py raw/<vault>/papers
 python tools/parse_references.py --curate --all raw/<vault>/papers
 ```
 
-(Optionally include Mistral OCR if marker had failures and the user
-has `MISTRAL_API_KEY`.)
+Never run Mistral OCR here on your own initiative: it is disabled by
+default and runs only if the user asks for it by name.
 
 If the user skipped, tell them to run `/wiki-convert` later.
 
@@ -122,8 +122,8 @@ Suggested follow-ups:
   has no relevant snowball or forward-citation gaps for that scope.
 - If `fetch-reading` reports many paywalled DOIs (>50 % of selection):
   surface the institutional-fetch list and skip the conversion phase.
-- If `pdf2md_marker` errors on most files (rare): suggest invoking
-  Mistral phase from `/wiki-convert`.
+- If `pdf2md_marker` errors on most files (rare): show the errors and
+  stop. Do not switch to Mistral OCR unless the user asks for it.
 - Each phase is independent: a failure stops the chain, the user can
   resume from the next phase manually later.
 
