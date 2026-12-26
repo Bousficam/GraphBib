@@ -61,6 +61,7 @@ SKIP = {"number", "header", "footer", "header_image", "footer_image"}
 BACKEND = {"paddle": "paddleocr-vl-1.8", "mineru": "mineru-4"}
 GGUF, MODEL, PORT = "PaddleOCR-VL-1.8-GGUF", "PaddleOCR-VL-1.8-0.9B", 8118
 VISUAL = {"image", "chart"}
+BATCH = 5  # slices per OCR process
 MIN_AREA = 0.004  # fraction of the page; below this a crop is an icon
 
 
@@ -78,7 +79,8 @@ def start_server(parallel, log):
     proc = subprocess.Popen(
         [exe, "-m", str(d / f"{GGUF}.gguf"), "--mmproj", str(d / f"{GGUF}-mmproj.gguf"),
          "--alias", MODEL, "-ngl", "99", "--host", "127.0.0.1", "--port", str(PORT),
-         "-c", str(8192 * parallel), "--parallel", str(parallel)],
+         "-c", str(8192 * parallel), "--parallel", str(parallel),
+         "--cache-ram", "0"],  # pages share no prompt, the cache would only eat RAM
         stdout=log, stderr=log)
     for _ in range(180):
         try:
@@ -175,13 +177,17 @@ def parse_paddle(books, chunk, parallel):
         import ctypes
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     jf = REPO / ".cache/paddle/jobs.json"
-    jf.write_text(json.dumps(jobs), encoding="utf-8")
-    with open(REPO / ".cache/paddle/server.log", "w") as log:
-        server = start_server(parallel, log)
-        try:
-            subprocess.run([py, __file__, "--worker", str(jf), str(parallel)], check=True)
-        finally:
-            server.kill()
+    # fresh processes every BATCH slices, so memory cannot creep up over hours
+    for i in range(0, len(jobs), BATCH):
+        jf.write_text(json.dumps(jobs[i:i + BATCH]), encoding="utf-8")
+        with open(REPO / ".cache/paddle/server.log", "w") as log:
+            server = start_server(parallel, log)
+            try:
+                subprocess.run([py, __file__, "--worker", str(jf), str(parallel)], check=True)
+            finally:
+                server.kill()
+        print(f"{time.strftime('%H:%M')} batch {i // BATCH + 1}/{-(-len(jobs) // BATCH)} done",
+              flush=True)
     for j in jobs:
         Path(j["pdf"]).unlink(missing_ok=True)
 
@@ -319,35 +325,47 @@ def label_below(page, visuals):
             used.add(j)
 
 
-def split_merged(page, blocks, caps):
-    """Undo figure boxes that swallowed several unnumbered pictures.
+def covered(a, b):
+    """Share of box a that lies inside box b."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    return max(w, 0) * max(h, 0) / max((a[2] - a[0]) * (a[3] - a[1]), 1e-9)
 
-    On atlas plates the layout model merges stacked photos. The PDF knows each
-    placed picture, so such a box is replaced by one box per picture. Pages
-    with numbered figure captions are left alone: there the pictures of one box
-    are the panels of one figure.
+
+def split_merged(page, blocks, caps):
+    """Undo figure boxes that swallowed several pictures.
+
+    The layout model sometimes merges neighbouring photos. The PDF knows each
+    placed picture, so such a box is replaced by one box per picture, in two
+    cases only: the box holds several numbered captions, or the page has none
+    (atlas plates). Otherwise its pictures are the panels of one figure.
+    Boxes that repeat a part of another one are dropped.
     """
-    if any(c["kind"] not in ("table", "box") for c in caps):
-        return blocks
     w, h = page.rect.width, page.rect.height
+    figs = [c for c in caps if c["kind"] not in ("table", "box")]
     pics = []
     for im in page.get_image_info():
         x0, y0, x1, y1 = im["bbox"]
         q = {"bbox": [max(x0 / w, 0), max(y0 / h, 0), min(x1 / w, 1), min(y1 / h, 1)]}
-        if 0.01 < area(q) < 0.8 and all(gap(q["bbox"], o["bbox"]) > 0 for o in pics):
+        if 0.01 < area(q) < 0.8 and all(max(covered(q["bbox"], o["bbox"]),
+                                            covered(o["bbox"], q["bbox"])) < 0.3
+                                        for o in pics):
             pics.append(q)
     out = []
     for b in blocks:
-        x0, y0, x1, y1 = b["bbox"]
         inside = [q for q in pics if b["type"] in VISUAL
-                  and x0 - 0.02 <= (q["bbox"][0] + q["bbox"][2]) / 2 <= x1 + 0.02
-                  and y0 - 0.02 <= (q["bbox"][1] + q["bbox"][3]) / 2 <= y1 + 0.02]
-        if len(inside) > 1:
+                  and covered(q["bbox"], b["bbox"]) > 0.6]
+        n = sum(gap(c["bbox"], b["bbox"]) < 0.01 for c in figs)
+        if len(inside) > 1 and (n > 1 or not figs):
             out += [{**b, "bbox": q["bbox"]} for q in
                     sorted(inside, key=lambda q: (q["bbox"][1], q["bbox"][0]))]
         else:
             out.append(b)
-    return out
+    vis = [b for b in out if b["type"] in VISUAL]
+    drop = {id(v) for i, v in enumerate(vis) for j, o in enumerate(vis)
+            if i != j and covered(v["bbox"], o["bbox"]) > 0.8
+            and (area(o), -j) > (area(v), -i)}
+    return [b for b in out if id(b) not in drop]
 
 
 def toc_sections(doc):
@@ -411,9 +429,11 @@ def assemble(pdf, dst, slug, meta, dpi, engine):
                                  "num": re.sub(r"\s", "", m[2]) + (m[3] or "").lower(),
                                  "text": clean(b["content"]), "bbox": b["bbox"]})
         left = pair(vis, [c for c in caps if c["kind"] not in ("table", "box")])
-        orphans += [{"page": pno, "caption": c["text"]} for c in left]
         label_below(page, [v for v in vis if "cap" not in v])
         pair(tabs, [c for c in caps if c["kind"] == "table"])
+        # a screenshot of the EMG machine is often read as a table
+        left = pair([t for t in tabs if "cap" not in t], left)
+        orphans += [{"page": pno, "caption": c["text"]} for c in left]
         for b in blocks:
             ty, txt = b["type"], b["content"].strip()
             if ty in SKIP:
