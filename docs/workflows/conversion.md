@@ -28,7 +28,7 @@ it produces the input that the Ingest Workflow consumes.
    - the figures, cropped from the PDF and named after their number;
    - `captions.json`: caption, page, section, read from the PDF text layer;
    - `report.json`: the fidelity control. **Read it after every
-     conversion** and surface `word_recall`, `pages_missing` and `to_check`
+     conversion** and surface `word_recall`, `pages_missing`, `tables_to_check` and `to_check`
      (pages whose words or numbers differ from the PDF text layer). A scan
      has no text layer, so nothing can be checked there: say so.
 
