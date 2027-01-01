@@ -9,6 +9,9 @@ venv/
 # llm-wiki-agent runtime data - user content, not committed
 raw/*
 wiki/*
+# wiki/ and raw/ may be symlinks to a shared data partition
+/wiki
+/raw
 pdf2md/Split/*
 .claude/settings.local.json
 

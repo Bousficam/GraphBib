@@ -47,7 +47,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _lib import REPO_ROOT, SRC_DIR, parse_fm  # noqa: E402
+from _lib import REPO_ROOT, SRC_DIR, parse_fm, resolve_pdf_pointer  # noqa: E402
 from build_figure_index import IMG_REF, captions_for, dedash  # noqa: E402
 from crossref import crossref_metadata, normalize_doi  # noqa: E402
 
@@ -142,9 +142,7 @@ def resolve_pdf(fm: dict, raw: Path):
     """
     val = str((fm or {}).get("source_pdf") or "").strip()
     if val:
-        cand = Path(val).expanduser()
-        if not cand.is_absolute():
-            cand = REPO_ROOT / cand
+        cand = resolve_pdf_pointer(val)
         if cand.is_file():
             return cand
     cand = raw.with_suffix(".pdf") if raw else None

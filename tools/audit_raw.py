@@ -49,6 +49,7 @@ from _lib import (  # noqa: E402
     load_sources,
     parse_fm,
     raw_subdir,
+    resolve_pdf_pointer,
 )
 
 RAW_KINDS = ("papers", "theses", "books", "notes")
@@ -77,10 +78,9 @@ def _abs_norm(raw_path: str) -> Path:
     staying a repo-prefixed string that `Path.relative_to` would happily
     accept as "inside the repo".
     """
-    p = Path(raw_path)
-    if not p.is_absolute():
-        p = REPO_ROOT / p
-    return Path(os.path.normpath(p))
+    # A library-relative `source_pdf` (see _lib.resolve_pdf_pointer) lands in
+    # $WIKI_LIB_ROOT, outside the repo: reported as external, never renamed.
+    return Path(os.path.normpath(resolve_pdf_pointer(raw_path)))
 
 
 def _inside_repo(raw_path: str) -> bool:

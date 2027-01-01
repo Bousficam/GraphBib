@@ -38,6 +38,31 @@ tools/        # Standalone Python scripts
   build_graph.py  # Knowledge graph generation
 ```
 
+### Vault data outside the repo (shared between two OS)
+
+`wiki/` and `raw/` may be links to a data partition that several machines
+or OS read, instead of real folders: a symlink on Linux/macOS
+(`ln -s <data>/wiki wiki`), a junction on Windows
+(`mklink /J wiki <data>\wiki`). Keep `wiki/` and `raw/` side by side there:
+figure links are written relative (`../../raw/<vault>/...`). The code stays
+in the repo, which never goes on the data partition.
+
+Master PDFs live in a reference library, one per vault:
+
+- `$WIKI_LIB_ROOT` - the folder that holds the libraries, set per OS in
+  `.claude/settings.local.json` (the same partition has a different path
+  on each OS).
+- `wiki/<vault>/.library` - one line, the vault's library folder under
+  that root.
+- `source_pdf:` is stored relative to `$WIKI_LIB_ROOT`
+  (`BCINET/TMS/x.pdf`), so one wiki resolves from every OS
+  (`_lib.resolve_pdf_pointer`). `$WIKI_REF_DIR` is only a fallback for a
+  vault without `.library`.
+
+The library's folders are the user's own organisation. Step 21 files one
+PDF per ingest; never run `tools/file_reference.py --all --apply` on an
+existing library without asking: it renames and reshelves every PDF.
+
 ---
 
 ## Page Format

@@ -23,6 +23,7 @@ Design boundary (see AGENTS.md):
   lint.py   = content quality, semantic (LLM), run every 10-15 ingests
 """
 
+import os
 import re
 import sys
 import json
@@ -108,14 +109,14 @@ def check_index_sync(pages: list[Path]) -> dict:
 
     index_paths = set()
     for link in index_links:
-        resolved = (WIKI_DIR / link).resolve()
+        resolved = Path(os.path.normpath(WIKI_DIR / link))  # lexical: wiki/ may be a symlink
         if Path(link).name not in meta_pages:
             index_paths.add(resolved)
 
     disk_paths = set()
     for p in pages:
         if p.name not in meta_pages:
-            disk_paths.add(p.resolve())
+            disk_paths.add(Path(os.path.normpath(p)))
 
     in_index_not_on_disk = [
         str(p.relative_to(REPO_ROOT)) for p in sorted(index_paths - disk_paths)

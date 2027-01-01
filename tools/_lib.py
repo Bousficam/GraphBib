@@ -213,6 +213,56 @@ def active_vault_name():
     return None
 
 
+# --- Reference library (master PDFs) ------------------------------------
+# `$WIKI_LIB_ROOT` is the folder holding one library per vault, set per OS
+# (the same DATA partition is /mnt/data/... on Linux and D:\... on Windows).
+# `source_pdf` is stored relative to it, so one wiki works from both OS.
+# Which library belongs to a vault is written in `wiki/<vault>/.library`
+# (one line: the folder name under the root).
+
+def lib_root():
+    """`$WIKI_LIB_ROOT` as a Path, or None when unset."""
+    val = os.environ.get("WIKI_LIB_ROOT", "").strip()
+    return Path(val).expanduser() if val else None
+
+
+def vault_library():
+    """The active vault's library folder, or None (unset root or no `.library`)."""
+    root, marker = lib_root(), WIKI_DIR / ".library"
+    if root is None or not marker.is_file():
+        return None
+    name = marker.read_text(encoding="utf-8").strip()
+    return root / name if name else None
+
+
+def resolve_pdf_pointer(val):
+    """A `source_pdf` value as an absolute Path (which may not exist).
+
+    Absolute values are taken as they are. A relative value is the library
+    form (`BCINET/BCI/x.pdf`) when it exists under `$WIKI_LIB_ROOT`, and a
+    repo-relative path (`raw/...`) otherwise.
+    """
+    p = Path(str(val).strip()).expanduser()
+    if p.is_absolute():
+        return p
+    root = lib_root()
+    if root is not None and (root / p).exists():
+        return root / p
+    return REPO_ROOT / p
+
+
+def pdf_pointer(path):
+    """The string to store in `source_pdf` for `path`: library-relative when
+    it lies under `$WIKI_LIB_ROOT`, the path unchanged otherwise."""
+    path, root = Path(path), lib_root()
+    if root is not None:
+        try:
+            return path.relative_to(root).as_posix()
+        except ValueError:
+            pass
+    return str(path)
+
+
 def list_vaults():
     """All sub-folders of wiki/ that look like vaults (contain sources/)."""
     if not WIKI_ROOT.is_dir():

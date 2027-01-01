@@ -54,7 +54,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _lib import REPO_ROOT, SRC_DIR, parse_fm  # noqa: E402
+from _lib import (REPO_ROOT, SRC_DIR, parse_fm, pdf_pointer,  # noqa: E402
+                  resolve_pdf_pointer, vault_library)
 
 JOURNAL = REPO_ROOT / ".maintenance" / "reference_filing.jsonl"
 
@@ -64,6 +65,10 @@ NOISE_SEGMENTS = {"articles", "sources", "general", "theses"}
 
 
 def ref_dir_from_env() -> Path | None:
+    """The vault's own library (`$WIKI_LIB_ROOT` + `.library`), else `$WIKI_REF_DIR`."""
+    lib = vault_library()
+    if lib is not None:
+        return lib
     val = os.environ.get("WIKI_REF_DIR", "").strip()
     return Path(val).expanduser() if val else None
 
@@ -80,9 +85,7 @@ def resolve_master(fm: dict, slug: str) -> Path | None:
     """The master PDF a source page points at, wherever it lives."""
     val = str((fm or {}).get("source_pdf") or "").strip()
     if val:
-        p = Path(val).expanduser()
-        if not p.is_absolute():
-            p = REPO_ROOT / p
+        p = resolve_pdf_pointer(val)
         if p.is_file():
             return p
     for cand in sorted((REPO_ROOT / "raw").rglob(f"{slug}.pdf")):
@@ -298,16 +301,17 @@ def apply(step: dict) -> str:
     text = page.read_text(encoding="utf-8")
     fm, body = parse_fm(text)
     old_pointer = str((fm or {}).get("source_pdf") or "")
+    new_pointer = pdf_pointer(dst)
     if old_pointer:
-        text = text.replace(old_pointer, str(dst), 1)
+        text = text.replace(old_pointer, new_pointer, 1)
     else:
         # The field was empty or absent: write it rather than leave the
         # page without a pointer to the master it was just filed under.
         head, sep, rest = text.partition("\n---\n")
         if re.search(r"^source_pdf:\s*$", head, re.M):
-            head = re.sub(r"^source_pdf:\s*$", f"source_pdf: {dst}", head, count=1, flags=re.M)
+            head = re.sub(r"^source_pdf:\s*$", f"source_pdf: {new_pointer}", head, count=1, flags=re.M)
         else:
-            head = head + f"\nsource_pdf: {dst}"
+            head = head + f"\nsource_pdf: {new_pointer}"
         text = head + sep + rest
     page.write_text(text, encoding="utf-8")
 
@@ -339,7 +343,8 @@ def main():
     mode = args.mode or os.environ.get("WIKI_REF_MODE", "copy").strip() or "copy"
 
     if ref_dir is None:
-        sys.exit("No reference library. Pass --ref-dir or set WIKI_REF_DIR "
+        sys.exit("No reference library. Pass --ref-dir, write the vault's "
+                 "`.library` under $WIKI_LIB_ROOT, or set WIKI_REF_DIR "
                  "(the SessionStart hook asks for it once and persists it).")
     if not ref_dir.is_dir():
         sys.exit(f"Reference library does not exist: {ref_dir}")
