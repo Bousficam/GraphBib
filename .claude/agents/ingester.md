@@ -126,8 +126,12 @@ on your watch:
   python tools/figure_pairs.py --source <slug> --markdown   # ready to paste
   ```
 
-  Both converters extract images (marker names them
-  `_page_3_Figure_2.jpeg`, Mistral `img-7.jpeg`); the tool handles both,
+  A source converted by `pdf2md_ocr.py` (the default converter) ships
+  `<slug>_images/captions.json`: the pairing is already done from the page
+  geometry - use its `file`, `caption`, `page`, `section` fields as they
+  are, and view any entry marked `shared_caption: true` (an inferred
+  panel) before keeping it. Otherwise marker names images
+  `_page_3_Figure_2.jpeg` and Mistral `img-7.jpeg`; the tool handles both,
   pairs each image with its caption including multi-panel runs, recovers
   the page, computes the relative path, and filters tables, duplicates
   and page furniture. Exit code 1 means nothing to illustrate - skip.
@@ -226,11 +230,12 @@ on your watch:
   `doi`) is copied **verbatim** from the source frontmatter - never
   invented.
 - **OCR fidelity - flag, never guess.** The markdown you read is an OCR
-  conversion, not the PDF. Each backend fails differently: Mistral
-  (the default) is strong on tables but mangles superscripts,
+  conversion, not the PDF. The `backend:` field names the engine.
+  For `paddleocr-vl-1.8` (the default) and `mineru-4`, open
+  `<slug>_images/report.json`: `to_check` lists the pages whose words or
+  numbers differ from the PDF. Mistral (opt-in only) mangles superscripts,
   subscripts and inline math (it can turn `2^36` into `2^90`); marker
-  is faithful on formulas but shreds tables whose headers are set
-  vertically. So: when a specific exponent, index, matrix subscript or
+  shreds tables whose headers are set vertically. So: when a specific exponent, index, matrix subscript or
   table cell is not legible with certainty, write what the paper's own
   prose says and add an explicit flag in the same sentence, e.g.
   *"(exponent unreadable in the conversion - verify against the PDF)"*.

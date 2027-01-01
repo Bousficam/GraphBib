@@ -8,82 +8,71 @@ This workflow turns a directory of source documents (PDFs, EPUBs)
 into ingestion-ready Markdown. It is **separate from ingestion** - 
 it produces the input that the Ingest Workflow consumes.
 
-## The backend is a session-level decision
+## The default is local OCR
 
-At the top of a session the `session_start_convert.py` hook asks:
-
-    Mistral as the default PDF converter? [Yes / No]
-
-The answer is persisted in `.claude/settings.local.json` as
-`WIKI_CONVERT_BACKEND` (`mistral` or `ask`) so sub-agents inherit it and
-the question is asked once. With `mistral` - the default - every
-conversion starts with `pdf2md_mistral.py`, and another backend is
-reached only for PDFs Mistral actually failed on.
+Every conversion starts with `pdf2md/pdf2md_ocr.py` (PaddleOCR-VL, local,
+free). Marker and Mistral run only when the user asks for them. There is no
+session question about the backend any more: the `session_start_convert.py`
+hook that asked whether Mistral stayed the default is gone.
 
 ## A missing API key is not a conversion failure
 
-`pdf2md_mistral.py` resolves the key from, in order: `$MISTRAL_API_KEY`,
-`MISTRAL_API_KEY=` in the gitignored `.env`, the macOS keychain, then a
-hidden prompt when stdin is a terminal. An agent-launched run has no
-terminal, so with no key it exits with **code 3**.
+This applies only when the user asked for Mistral. `pdf2md_mistral.py`
+resolves the key from, in order: `$MISTRAL_API_KEY`, `MISTRAL_API_KEY=` in
+the gitignored `.env`, the macOS keychain, then a hidden prompt when stdin
+is a terminal. An agent-launched run has no terminal, so with no key it
+exits with **code 3**.
 
 **Exit code 3 means "ask the user for a key", not "this PDF cannot be
-converted."** On it:
-
-1. Ask the user for a Mistral key (free experimental at
-   `console.mistral.ai`).
-2. Offer to write it to `.env` as `MISTRAL_API_KEY=...` so the next
-   session finds it. `.env*` is gitignored; never commit a key, never
-   echo it back in the transcript.
-3. Re-run the Mistral phase.
-
-Never switch to marker or pymupdf4llm because a key is missing. That
-converts the corpus with the 40-min-per-paper backend without anyone
-deciding it, and the failure is silent: the corpus just ends up
-different. Falling back is for PDFs Mistral tried and could not do.
+converted."** Ask for a key (free experimental at `console.mistral.ai`),
+offer to write it to `.env` as `MISTRAL_API_KEY=...` (`.env*` is
+gitignored; never commit a key, never echo it back), and re-run. Never
+switch to another backend because a key is missing.
 
 ## Phases (PDFs)
 
-1. **Mistral OCR - the default converter**
-   (`pdf2md/pdf2md_mistral.py SRC DST`) - Mistral Document AI. Needs a
-   key resolved as described above. Writes `mistral_report.json`.
-   **Run this first** unless the user asks otherwise.
+1. **Local OCR - the default converter** (`pdf2md/pdf2md_ocr.py SRC DST`,
+   or `DST --book SLUG FILE.pdf` for one file) - local and free,
+   resumable page by page. Setup is in the script's docstring.
 
-   With no flag it walks SRC for every PDF, mirroring the arborescence
-   into DST and skipping what it already converted. `--files a.pdf
-   b.pdf` restricts it to named files; `--from-marker-report` makes it
-   the retry pass over what marker failed on, which is a different job
-   and no longer the default. (It used to be the ONLY thing the script
-   could do - without a marker report it refused to start, so the
-   documented Mistral-first pipeline could not actually run.)
+   | Engine | When | Speed on an Intel Arc 140T |
+   |---|---|---|
+   | `--engine paddle` (**default**, PaddleOCR-VL-1.8) | always, unless the user asks otherwise | about 15 s per page |
+   | `--engine mineru` (MinerU 4) | on request; reads the PDF text layer | about 3 s per page |
 
-   *Why it is the default:* on a laptop CPU, marker runs roughly 40 min
-   per paper (measured: 5 h 26 for two 17-page articles), Mistral about
-   5 s. For a batch of any size, marker-first means the user waits
-   hours before ingestion can even start.
+   *Why paddle is the default:* on 14 pages of a French EMG textbook
+   (tables of norms, traces, photo plates) it had the best word recall and
+   precision of the two. Fidelity comes before speed. Announce the
+   duration and run books **in the background**.
 
-   *What it costs:* Mistral is the better of the two on tables (it
-   recovers tables with vertically-set headers that marker shreds
-   character by character) and the worse on math - it corrupts
-   superscripts and subscripts (observed: `2^36` rendered `2^90`,
-   `(3!)^5` rendered `(3)^15`). Marker is the reverse.
+   Both engines write `<slug>_images/` with:
+   - the figures, cropped from the PDF and named after their number;
+   - `captions.json`: caption, page, section, read from the PDF text layer;
+   - `report.json`: the fidelity control. **Read it after every
+     conversion** and surface `word_recall`, `pages_missing`, `tables_to_check` and `to_check`
+     (pages whose words or numbers differ from the PDF text layer). A scan
+     has no text layer, so nothing can be checked there: say so.
 
-2. **Marker conversion - opt-in, high-fidelity math pass**
-   (`pdf2md/pdf2md_marker.py SRC DST`) - mirrored arborescence,
-   idempotent, and the only backend that extracts figures into
-   `<slug>_images/`. Writes `marker_report.json`. Run it when:
-   - the source is math-heavy and exact exponents/matrix notation matter;
-   - the ingest flagged unreadable formulas (see below);
-   - figures are wanted on the source page (`source-illustrator` needs
-     `<slug>_images/`).
+   Then build the figure bank:
+   `python tools/build_figure_index.py DST --vault <vault>`.
 
-   Because it is slow, launch it **in the background** (overnight for a
-   batch) against a scratch DST, then reconcile: keep whichever
-   conversion is better per artefact, or re-run `source-extender` on the
-   affected source pages once the faithful math is available.
+2. **Marker** (`pdf2md/pdf2md_marker.py SRC DST`) - alternative, on
+   request. About 40 min per paper on a laptop CPU (measured: 5 h 26 for
+   two 17-page articles). Faithful on formulas, shreds tables whose headers
+   are set vertically. Its failures go to `pdf2md/pdf2md_fallback.py SRC
+   DST` (pymupdf4llm), which reads `marker_report.json`.
 
-3. **Fallback** (`pdf2md/pdf2md_fallback.py SRC DST`) - last resort,
-   pymupdf4llm. Writes `fallback_report.json`.
+3. **Mistral OCR - disabled by default, explicit request only**
+   (`pdf2md/pdf2md_mistral.py SRC DST [--files a.pdf b.pdf]`) - hosted
+   Document AI: it uploads the PDFs to a third party. **Never run it
+   automatically**, not as a default, not as a fallback when local
+   OCR fails or is slow, and not because `MISTRAL_API_KEY` is set. Run it
+   only when the user asks for Mistral by name in the current session.
+   Writes `mistral_report.json`.
+
+   *For reference:* about 5 s per paper. Better than marker on tables,
+   worse on math - it corrupts superscripts and subscripts (observed:
+   `2^36` rendered `2^90`, `(3!)^5` rendered `(3)^15`).
 
 **Tell the ingester what it is reading.** Whichever backend produced the
 markdown, the ingest MUST flag rather than guess: any exponent, index or
@@ -144,27 +133,16 @@ DOI-bearing references.
 ## Agent procedure
 
 1. Confirm SRC exists. **Sniff content**:
-   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1-5.
+   - PDFs present → default DST `raw/<vault>/papers/`, run Phases 1, 4, 5.
    - EPUBs present → default DST `raw/<vault>/books/`, run Phase E + Phases
      4-5 on the produced markdown.
    - Both → ask which to process (or run both in sequence with
      distinct DSTs).
-2. Run Phase 1 (Mistral) for PDFs, surface `mistral_report.json`. Say
-   in the recap which backend was used and what its known failure mode
-   is, so the user can judge the ingest that follows.
-
-   If it exits with code 3, the key is missing: ask the user for one,
-   offer to save it to `.env`, and re-run Phase 1. Do not advance to
-   Phase 2 or 3 on that code - see *A missing API key is not a
-   conversion failure* above.
-3. Phase 2 (marker) is **opt-in**. Offer it, do not assume it:
-   *"Mistral converted N PDFs in Ms. Marker is the faithful backend for
-   formulas and the only one that extracts figures, but costs about
-   40 min per paper - launch it in the background on these N?"*. If the
-   corpus is math-heavy or figures are wanted, recommend yes and run it
-   detached rather than blocking the session.
-4. Run Phase 3 (pymupdf4llm) only for PDFs both backends failed on, then
-   Phase 4 (enrich) - surface each report.
+2. Run Phase 1 for PDFs, in the background for a batch, after announcing
+   the duration. Surface each `report.json`. Say in the recap which engine
+   was used and which pages are to check against the PDF.
+3. Phase 2 (marker) and Phase 3 (Mistral) run only if the user asks.
+4. Run Phase 4 (enrich) - surface each report.
 5. For Phase E (EPUBs), check pandoc availability first
    (`which pandoc`). If absent, suggest install (`apt install pandoc`
    / `brew install pandoc`) or fall back to `--engine markitdown`.
@@ -179,3 +157,11 @@ DOI-bearing references.
 If any phase errors, stop and show the error before going further. The
 pipeline is idempotent - the user can re-run the same command and only
 the unfinished work will be redone.
+
+## Watching for better OCR models
+
+`python tools/watch_ocr.py` compares the engines in use
+(`tools/data/ocr_models.json`) with the OmniDocBench leaderboard, Hugging
+Face and PyPI. The `SessionStart` hook runs it at most once a week and speaks
+only when something new appeared. It never switches engine: test a candidate
+on real pages first, then update `pdf2md_ocr.py` and `ocr_models.json`.

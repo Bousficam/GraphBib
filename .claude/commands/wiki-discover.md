@@ -54,14 +54,14 @@ If new PDFs are downloaded, ask: *"Run the conversion pipeline now?
 [Y/n]"*. If yes:
 
 ```bash
-python pdf2md/pdf2md_marker.py raw/<vault>/papers raw/<vault>/papers
-python pdf2md/pdf2md_fallback.py raw/<vault>/papers raw/<vault>/papers
+python pdf2md/pdf2md_ocr.py raw/<vault>/papers raw/<vault>/papers
+python tools/build_figure_index.py raw/<vault>/papers --vault <vault>
 python pdf2md/enrich_frontmatter.py raw/<vault>/papers
 python tools/parse_references.py --curate --all raw/<vault>/papers
 ```
 
-(Optionally include Mistral OCR if marker had failures and the user
-has `MISTRAL_API_KEY`.)
+Never run Mistral OCR here on your own initiative: it is disabled by
+default and runs only if the user asks for it by name.
 
 If the user skipped, tell them to run `/wiki-convert` later.
 
@@ -99,8 +99,7 @@ Phase 2 (fetch-reading):
   - Errors: <K>
 
 Phase 3 (conversion):
-  - Marker: <ok> ok, <suspicious> suspicious, <errors> errors
-  - Fallback rescued: <N>
+  - OCR: <N> converted, <M> pages to check, <K> pages missing
   - Enrich: <crossref_ok> with metadata
 
 Phase 4 (ingest):
@@ -122,8 +121,8 @@ Suggested follow-ups:
   has no relevant snowball or forward-citation gaps for that scope.
 - If `fetch-reading` reports many paywalled DOIs (>50 % of selection):
   surface the institutional-fetch list and skip the conversion phase.
-- If `pdf2md_marker` errors on most files (rare): suggest invoking
-  Mistral phase from `/wiki-convert`.
+- If `pdf2md_ocr` errors on most files (rare): show the errors and
+  stop. Do not switch to Mistral OCR unless the user asks for it.
 - Each phase is independent: a failure stops the chain, the user can
   resume from the next phase manually later.
 

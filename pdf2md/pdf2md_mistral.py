@@ -341,8 +341,7 @@ def main():
     ap.add_argument("--from-marker-report", action="store_true",
                     help="Retry pass: convert only what marker errored on or "
                          "produced suspicious output for, per DST/marker_report.json. "
-                         "Without this flag every PDF under SRC is converted, which "
-                         "is the default Mistral-first pipeline.")
+                         "Without this flag every PDF under SRC is converted.")
     ap.add_argument("--files", nargs="+",
                     help="Specific PDFs (relative to SRC) to process; "
                          "skips reading marker_report.json")

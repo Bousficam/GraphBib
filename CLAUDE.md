@@ -134,7 +134,7 @@ Thirteen specialists in `.claude/agents/`. Delegate via `Agent` with
   DOI).
 - `source-extender` - deepen an already-ingested shallow source.
 - `source-illustrator` - populate `## Figures` on one source page
-  from images already extracted by `pdf2md_marker.py`.
+  from images already extracted by `pdf2md_ocr.py`.
 - `concept-builder` - extend one concept page to chapter depth.
 - `concept-illustrator` - insert relevant figures into one concept
   page, sourced from its cited sources' `## Figures` sections.
@@ -172,21 +172,15 @@ session by merging `{"env": {"WIKI_VAULT": "<choice>"}}` into
 block). This avoids re-asking on every tool call and is inherited by
 sub-agents.
 
-**Conversion backend at session start.** The `SessionStart` hook
-`.claude/hooks/session_start_convert.py` asks once whether Mistral stays
-the default PDF converter, and the answer is persisted as
-`WIKI_CONVERT_BACKEND` in `.claude/settings.local.json` (`mistral` or
-`ask`), the same way `$WIKI_VAULT` is. Mistral runs ~5 s per paper
-against ~40 min for marker, so it goes first and the other backends are
-reached only for PDFs it actually failed on.
+**Conversion backend.** The default PDF converter is the local OCR
+(`pdf2md/pdf2md_ocr.py`, PaddleOCR-VL): free, no API, figures and a
+fidelity report per source. Marker and Mistral run only when the user asks
+for them. When Mistral is asked for, a **missing API key never changes the
+backend**: `pdf2md_mistral.py` exits with code 3 when it finds no key, and
+that code means *ask the user for a key and retry*, not *this PDF cannot be
+converted*. See `docs/workflows/conversion.md`.
 
-A **missing API key never changes the backend**: `pdf2md_mistral.py`
-exits with code 3 when it finds no key in the environment, in `.env` or
-in the macOS keychain, and that code means *ask the user for a key and
-retry*, not *this PDF cannot be converted*. See
-`docs/workflows/conversion.md`.
-
-**Reference filing at session start.** A third `SessionStart` hook,
+**Reference filing at session start.** A second `SessionStart` hook,
 `.claude/hooks/session_start_reference.py`, asks once whether the master
 PDF is renamed to its slug and filed into a reference library at the end
 of each ingest, and where. The answer persists as `WIKI_REF_FILING` /

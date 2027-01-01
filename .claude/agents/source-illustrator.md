@@ -1,6 +1,6 @@
 ---
 name: source-illustrator
-description: Specialized agent for adding a `## Figures` section to ONE wiki source page from images already extracted by the pdf2md pipeline. Use this at the end of an ingest (after the source page is written and `tools/audit_raw.py --source <slug> --apply` ran), or on demand to back-fill figures on a previously-ingested source. The agent runs `tools/figure_pairs.py` (which pairs images with captions across BOTH converter conventions - marker `_page_3_Figure_2.jpeg` and Mistral `img-7.jpeg` - and recovers the page), judges what is a real figure, and writes a `## Figures` section on the source page with markdown image links + verbatim caption + page reference. Does NOT extract images from the PDF directly - the conversion step already did that. Not needed at ingest time: the ingester writes its own `## Figures` (a sub-agent cannot spawn a sub-agent). Use this for BACK-FILL on sources ingested before, launched by the parent.
+description: Specialized agent for adding a `## Figures` section to ONE wiki source page from images already extracted by the pdf2md pipeline. Use this at the end of an ingest (after the source page is written and `tools/audit_raw.py --source <slug> --apply` ran), or on demand to back-fill figures on a previously-ingested source. The agent runs `tools/figure_pairs.py` (which pairs images with captions across BOTH converter conventions - marker `_page_3_Figure_2.jpeg` and Mistral `img-7.jpeg` - and recovers the page; for a source converted by `pdf2md_ocr.py` it uses the pairing already in `<slug>_images/captions.json`), judges what is a real figure, and writes a `## Figures` section on the source page with markdown image links + verbatim caption + page reference. Does NOT extract images from the PDF directly - the conversion step already did that. Not needed at ingest time: the ingester writes its own `## Figures` (a sub-agent cannot spawn a sub-agent). Use this for BACK-FILL on sources ingested before, launched by the parent.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 ---
@@ -37,6 +37,13 @@ or by asking `python -c "from tools._lib import SRC_DIR; ..."` - the
 file is `<slug>.md` somewhere under `SRC_DIR`.
 
 ## Step 2 - Let the tool do the pairing
+
+If `<slug>_images/captions.json` exists (written by `pdf2md_ocr.py`), the
+pairing is already done from the page geometry: use its `file`, `caption`,
+`page`, `section` fields as is and skip the search below. An entry with
+`shared_caption: true` is an inferred panel of the same figure: check it by
+viewing the image.
+Otherwise run the tool:
 
 ```bash
 python tools/figure_pairs.py --source <slug>              # inspect

@@ -277,9 +277,9 @@ Each step is idempotent and can be re-run safely.
 ```
 PDF library                                         EPUB library (academic books)
    │                                                   │
-   ▼  pdf2md/pdf2md_marker.py     (free, primary)      ▼  pdf2md/epub2md.py
-   │  pdf2md/pdf2md_mistral.py    (Document AI, paid)  │     ← pandoc (primary) or markitdown (fallback)
-   │  pdf2md/pdf2md_fallback.py   (free, last resort)  │     ← OPF metadata → title, authors, editors,
+   ▼  pdf2md/pdf2md_ocr.py        (local, default)     ▼  pdf2md/epub2md.py
+   │  pdf2md/pdf2md_mistral.py    (paid, on request)   │     ← pandoc (primary) or markitdown (fallback)
+   │  pdf2md/pdf2md_marker.py     (local, alternative) │     ← OPF metadata → title, authors, editors,
    │                                                   │       ISBN, publisher, year, language
    │                                                   │
    ▼  Markdown files (raw/<vault>/papers/)                     ▼  Markdown files (raw/<vault>/books/)
@@ -308,6 +308,21 @@ PDF library                                         EPUB library (academic books
 ### Step 1 - PDF → Markdown
 
 ```bash
+python pdf2md/pdf2md_ocr.py "/path/to/PDFs" raw/<vault>/papers                  # PaddleOCR-VL-1.8, default
+python pdf2md/pdf2md_ocr.py "/path/to/PDFs" raw/<vault>/papers --engine mineru  # MinerU 4, faster
+python tools/build_figure_index.py raw/<vault>/papers --vault <vault>           # figure bank
+```
+
+Both engines run locally, on an integrated GPU too. Figures are cropped from
+the PDF, named after their number and paired with their caption, page and
+section. `<slug>_images/report.json` compares every page with the PDF text
+layer and lists the ones to check. Setup is in the script's docstring.
+`tools/watch_ocr.py` (weekly, through the `SessionStart` hook) reports newer
+or better OCR models; it never switches engine by itself.
+
+**Alternative - marker**
+
+```bash
 python pdf2md/pdf2md_marker.py "/path/to/PDFs" raw/<vault>/papers
 python pdf2md/pdf2md_fallback.py "/path/to/PDFs" raw/<vault>/papers
 ```
@@ -326,6 +341,9 @@ Useful when Marker / Surya hits known MPS bugs on certain PDFs. The
 backend used for each `.md` is recorded in its frontmatter.
 
 #### Optional - Document AI tier for hard PDFs
+
+**Disabled by default**: the agent never runs this tier on its own, only
+when you ask for it by name (it uploads PDFs to a third party).
 
 For scanned papers, complex tables, equations, or two-column layouts
 that defeat both Marker and pymupdf4llm, the pipeline supports a
@@ -502,6 +520,8 @@ unless explicitly noted.
 | Script | Role |
 |---|---|
 | `pdf2md/pdf2md_marker.py` | PDF → Markdown via marker-pdf, mirrored arborescence |
+| `pdf2md/pdf2md_ocr.py` | **Default** PDF converter: PaddleOCR-VL-1.8, or MinerU 4 with `--engine mineru`; figures, captions, fidelity report |
+| `tools/watch_ocr.py` | Weekly watch for newer or better OCR models |
 | `pdf2md/pdf2md_mistral.py` | Optional Document AI / OCR tier (Mistral; swap for Google / AWS / Azure) |
 | `pdf2md/pdf2md_fallback.py` | Rescue PDFs marker can't handle (pymupdf4llm) |
 | `pdf2md/epub2md.py` | EPUB → Markdown via pandoc (primary) or markitdown (fallback); extracts OPF metadata (title, authors, editors, ISBN, publisher, year) into frontmatter |

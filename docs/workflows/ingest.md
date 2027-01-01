@@ -9,8 +9,7 @@ which enforces this 21-step procedure non-negotiably.
 Markdown (`.md`) ingested directly. Non-markdown files auto-converted
 beforehand:
 
-- **PDFs (papers, theses)** → `pdf2md/pdf2md_marker.py` (with
-  `pdf2md_fallback.py` for failures), then
+- **PDFs (papers, theses)** → `pdf2md/pdf2md_ocr.py`, then
   `pdf2md/enrich_frontmatter.py` for Crossref bibliographic metadata.
 - **Other formats** (`.docx`, `.pptx`, `.xlsx`, `.html`, `.txt`, …) →
   markitdown.

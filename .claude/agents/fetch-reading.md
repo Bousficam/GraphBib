@@ -161,8 +161,7 @@ Open these via your institutional library or campus EZproxy:
 For the <N> downloaded PDFs, run the conversion pipeline:
 
 ```bash
-python pdf2md/pdf2md_marker.py raw/<vault>/papers raw/<vault>/papers
-python pdf2md/pdf2md_fallback.py raw/<vault>/papers raw/<vault>/papers
+python pdf2md/pdf2md_ocr.py raw/<vault>/papers raw/<vault>/papers
 python pdf2md/enrich_frontmatter.py raw/<vault>/papers
 python tools/parse_references.py --curate --all raw/<vault>/papers
 ```
