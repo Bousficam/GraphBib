@@ -405,6 +405,15 @@ fragment it. `--allow-new-folders` opts into the opposite.
 `WIKI_REF_MODE` is `copy` (default, the original is left alone), `move`,
 or `rename` (renamed where it is, never relocated).
 
+**Downloaded originals are cleaned up after a copy.** When the master
+was downloaded into the user's downloads folder (`~/Downloads/`, or
+`%USERPROFILE%\Downloads\` on Windows) and staged in `raw/<vault>/_inbox/`
+for conversion, both are only transit copies. Once the library copy is
+written, and only if it is byte-identical to them (`cmp`, or the digest
+in the journal), delete the downloaded file and the `_inbox/` copy, then
+the `_inbox/` folder if it is empty. A file anywhere else is never
+deleted by this rule.
+
 Two rules keep the library from growing copies of the same paper.
 A master **already inside the library** is moved within it, never
 copied. And when the paper is **already shelved elsewhere under this

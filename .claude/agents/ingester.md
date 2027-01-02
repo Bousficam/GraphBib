@@ -210,7 +210,10 @@ on your watch:
   Renames the master to the slug, files it as
   `<library>/<theme>/<slug>.pdf`, repoints `source_pdf:`. It runs after
   the DOI lint on purpose: a PDF filed under a slug Crossref has not
-  confirmed is worse than one not filed. Report what moved. On
+  confirmed is worse than one not filed. When the master came from the
+  downloads folder via `raw/<vault>/_inbox/`, delete both transit copies
+  once `cmp` confirms the library copy is identical (see step 21 in
+  `docs/workflows/ingest.md`). Report what moved. On
   `conflict` (a different file already holds that name) do NOT
   overwrite - surface it and let the user resolve.
 
