@@ -120,7 +120,8 @@ PAGE_MARKERS = [
 FLAGGED_LINE_RE = re.compile(
     r"\b(derived|computed|calculated|read[- ]off|lost[- ]in[- ]conversion|"
     r"conversion (?:artefact|artifact|gap)|in the conversion|printed as|printed without|garble\w*|"
-    r"minus sign|in the ocr|ocr artefact|ocr artifact|line break|not (?:stated|printed|reported) (?:as|by))\b", re.I)
+    r"minus signs?|in the ocr|ocr artefact|ocr artifact|line break|not (?:stated|printed|reported) (?:as|by)|"
+    r"reconstructed|text layer|read from (?:the )?(?:image|figure|fig\.?|flow ?chart)|as printed)\b", re.I)
 YEAR_RE = re.compile(r"(?:1[5-9]|20)[0-9]{2}")
 
 SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2}
@@ -175,9 +176,17 @@ def normalize(text: str, merge_spaces: bool = True, words: bool = True) -> str:
     # A converter that renders a page as one table row joins its lines with
     # "<br>": read that as a space so "r=-<br>0.35" becomes "r=- 0.35".
     text = re.sub(r"<br\s*/?>", " ", text)
+    # pymupdf4llm sometimes italicises a decimal point on its own ("p < 0 _._ 05",
+    # "www _._ mricro", "13 _,_ 78"): between two digits it is a decimal point.
+    # Folded before the minus-sign rules below, which would otherwise read
+    # the "_ 78" after the comma as a negative number.
+    text = re.sub(r"(?<=\d)\s*[_*]{1,2}[.,][_*]{1,2}\s*(?=\d)", ".", text)
     # A typographic minus set off by a space ("[\u20130.91, \u2013 0.33]") is a sign,
     # not a range: glue it to its digit before the dashes are folded.
     text = re.sub(r"[\u2212\u2013\u2014]\s+(?=\d)", "-", text)
+    # A minus sign the converter could not decode comes out as U+FFFD
+    # ("MD:\ufffd7.9", "CI \ufffd0.59 to \ufffd0.23"): before a digit it is a minus.
+    text = re.sub(r"\ufffd\s*(?=\d)", "-", text)
     # Same for an ASCII hyphen or underscore right after an opening bracket,
     # "=" or a comma ("(- 0.49", "= _ 0.88"): the converter's minus sign.
     text = re.sub(r"(?<=[\[(=,])\s*[-_]\s+(?=\d)", "-", text)
